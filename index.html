@@ -1,0 +1,852 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Wheel of Doom</title>
+  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.2/dist/confetti.browser.min.js"></script>
+  <style>
+    :root {
+      --bg:        #07070f;
+      --bg-panel:  #0e0e1c;
+      --bg-card:   #13131f;
+      --fire:      #ff4500;
+      --ember:     #ff8c00;
+      --green:     #00ff41;
+      --blood:     #c0000a;
+      --text:      #dde0ee;
+      --muted:     #6a6a88;
+      --border:    #252535;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      overflow-x: hidden;
+    }
+
+    /* ── Header ──────────────────────────────────────────────────── */
+    header {
+      text-align: center;
+      padding: 2rem 1rem 1.5rem;
+      border-bottom: 1px solid var(--border);
+      position: relative;
+      background: linear-gradient(180deg, #0a0a16 0%, transparent 100%);
+    }
+
+    .header-skull { font-size: 2rem; display: block; margin-bottom: 0.4rem; }
+
+    h1 {
+      font-size: clamp(2rem, 6vw, 3.6rem);
+      font-weight: 900;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      background: linear-gradient(135deg, var(--blood) 0%, var(--fire) 45%, var(--ember) 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      filter: drop-shadow(0 0 18px rgba(255,69,0,0.45));
+    }
+
+    header p {
+      margin-top: 0.4rem;
+      font-size: 0.78rem;
+      letter-spacing: 0.25em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    /* ── Layout ──────────────────────────────────────────────────── */
+    .layout {
+      display: flex;
+      flex: 1;
+      gap: 2rem;
+      padding: 1.5rem 2rem 2rem;
+      max-width: 1380px;
+      margin: 0 auto;
+      width: 100%;
+    }
+
+    /* ── Sidebar ─────────────────────────────────────────────────── */
+    .sidebar {
+      width: 290px;
+      flex-shrink: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 1.4rem;
+    }
+
+    .card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 1.4rem;
+    }
+
+    .card-label {
+      display: block;
+      font-size: 0.72rem;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 0.75rem;
+    }
+
+    .field {
+      width: 100%;
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--text);
+      padding: 0.7rem 0.95rem;
+      font-size: 0.95rem;
+      font-family: inherit;
+      outline: none;
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+    .field:focus {
+      border-color: var(--fire);
+      box-shadow: 0 0 0 3px rgba(255,69,0,0.15);
+    }
+
+    textarea.field {
+      height: 195px;
+      resize: vertical;
+      line-height: 1.7;
+    }
+
+    .count-line {
+      margin-top: 0.5rem;
+      font-size: 0.73rem;
+      color: var(--muted);
+      text-align: right;
+    }
+    .count-line b { color: var(--ember); }
+
+    /* ── Participants list preview ───────────────────────────────── */
+    .chip-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.4rem;
+      margin-top: 0.75rem;
+      max-height: 120px;
+      overflow-y: auto;
+    }
+    .chip {
+      font-size: 0.75rem;
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 0.2rem 0.65rem;
+      color: var(--text);
+      white-space: nowrap;
+    }
+
+    /* ── Wheel area ──────────────────────────────────────────────── */
+    .main {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 1.75rem;
+      min-width: 0;
+    }
+
+    .wheel-wrap {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* Arrow pointer at top */
+    .pointer {
+      position: absolute;
+      top: -4px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 0; height: 0;
+      border-left:  16px solid transparent;
+      border-right: 16px solid transparent;
+      border-top:   36px solid var(--fire);
+      filter: drop-shadow(0 0 10px var(--fire));
+      z-index: 10;
+    }
+
+    #wheel {
+      display: block;
+      border-radius: 50%;
+      box-shadow:
+        0 0 0 5px rgba(255,69,0,0.4),
+        0 0 50px rgba(255,69,0,0.25),
+        0 0 100px rgba(255,69,0,0.08);
+    }
+
+    /* Center hub */
+    .hub {
+      position: absolute;
+      width: 46px; height: 46px;
+      border-radius: 50%;
+      background: radial-gradient(circle, #1c1c30, var(--bg));
+      border: 3px solid var(--ember);
+      box-shadow: 0 0 14px rgba(255,140,0,0.7);
+      z-index: 5;
+      pointer-events: none;
+    }
+
+    /* ── Spin button ─────────────────────────────────────────────── */
+    #spinBtn {
+      padding: 1.15rem 2.8rem;
+      font-size: 1.15rem;
+      font-weight: 900;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      border: none;
+      border-radius: 50px;
+      cursor: pointer;
+      color: #fff;
+      background: linear-gradient(135deg, var(--blood), var(--fire), var(--ember));
+      box-shadow:
+        0 4px 24px rgba(255,69,0,0.5),
+        0 0 60px rgba(255,69,0,0.15);
+      transition: transform 0.15s, box-shadow 0.15s, opacity 0.2s;
+      position: relative;
+    }
+    #spinBtn::before {
+      content: '';
+      position: absolute;
+      inset: 0; border-radius: inherit;
+      background: linear-gradient(135deg, rgba(255,255,255,0.12), transparent);
+    }
+    #spinBtn:hover:not(:disabled) {
+      transform: translateY(-3px) scale(1.03);
+      box-shadow: 0 8px 38px rgba(255,69,0,0.7), 0 0 80px rgba(255,69,0,0.22);
+    }
+    #spinBtn:active:not(:disabled) { transform: scale(0.97); }
+    #spinBtn:disabled { opacity: 0.38; cursor: not-allowed; }
+
+    /* ── Modal ───────────────────────────────────────────────────── */
+    .overlay {
+      position: fixed; inset: 0;
+      background: rgba(0,0,0,0.82);
+      backdrop-filter: blur(6px);
+      display: flex; align-items: center; justify-content: center;
+      z-index: 1000;
+      opacity: 0; pointer-events: none;
+      transition: opacity 0.3s;
+    }
+    .overlay.show { opacity: 1; pointer-events: all; }
+
+    .modal {
+      background: var(--bg-card);
+      border: 2px solid var(--fire);
+      border-radius: 22px;
+      padding: 3rem 2.5rem;
+      max-width: 480px;
+      width: 92%;
+      text-align: center;
+      box-shadow: 0 0 70px rgba(255,69,0,0.35), 0 0 140px rgba(255,69,0,0.1);
+      transform: scale(0.75);
+      transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+    .overlay.show .modal { transform: scale(1); }
+
+    .modal-icon { font-size: 3.6rem; display: block; margin-bottom: 0.8rem; }
+    .modal-eyebrow {
+      font-size: 0.72rem;
+      letter-spacing: 0.22em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 0.55rem;
+    }
+    .modal-name {
+      font-size: clamp(1.9rem, 5vw, 2.8rem);
+      font-weight: 900;
+      background: linear-gradient(135deg, var(--fire), var(--ember));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      line-height: 1.15;
+      word-break: break-word;
+      margin-bottom: 1rem;
+    }
+    .modal-task {
+      font-size: 1.05rem;
+      color: var(--muted);
+      line-height: 1.6;
+      margin-bottom: 2rem;
+    }
+    .modal-task strong { color: var(--ember); }
+
+    .modal-close {
+      padding: 0.8rem 2.2rem;
+      font-size: 0.95rem;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      cursor: pointer;
+      background: var(--bg-panel);
+      color: var(--text);
+      transition: background 0.2s, border-color 0.2s;
+    }
+    .modal-close:hover { background: var(--border); border-color: var(--fire); }
+
+    /* ── Fanfare: screen-shake ───────────────────────────────────── */
+    @keyframes shake {
+      0%   { transform: translate(0,0) rotate(0); }
+      10%  { transform: translate(-9px,-7px) rotate(-1.2deg); }
+      20%  { transform: translate(9px,-3px) rotate(1.2deg); }
+      30%  { transform: translate(-7px, 9px) rotate(0); }
+      40%  { transform: translate(7px, 5px) rotate(1deg); }
+      50%  { transform: translate(-5px,-8px) rotate(-1deg); }
+      60%  { transform: translate(5px, 7px) rotate(0); }
+      70%  { transform: translate(-9px, 5px) rotate(-1.2deg); }
+      80%  { transform: translate(9px,-9px) rotate(1.2deg); }
+      90%  { transform: translate(-5px, 5px) rotate(0); }
+      100% { transform: translate(0,0) rotate(0); }
+    }
+    body.shaking { animation: shake 0.65s ease-in-out; }
+
+    #redFlash {
+      position: fixed; inset: 0; z-index: 999;
+      pointer-events: none; opacity: 0;
+      background: rgba(192,0,10,0.58);
+    }
+    @keyframes flash {
+      0%   { opacity: 0; }
+      12%  { opacity: 0.85; }
+      28%  { opacity: 0; }
+      45%  { opacity: 0.6; }
+      62%  { opacity: 0; }
+      78%  { opacity: 0.35; }
+      100% { opacity: 0; }
+    }
+    #redFlash.flashing { animation: flash 0.9s ease-out forwards; }
+
+    /* ── Fanfare: matrix canvas ──────────────────────────────────── */
+    #matrix {
+      position: fixed; inset: 0; z-index: 998;
+      pointer-events: none;
+      opacity: 0; transition: opacity 0.25s;
+    }
+    #matrix.running { opacity: 1; }
+
+    /* ── Responsive ──────────────────────────────────────────────── */
+    @media (max-width: 780px) {
+      .layout { flex-direction: column; padding: 1rem; gap: 1.25rem; }
+      .sidebar { width: 100%; order: 2; }
+      .main    { order: 1; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- Fanfare layers -->
+<div id="redFlash"></div>
+<canvas id="matrix"></canvas>
+
+<header>
+  <span class="header-skull">💀</span>
+  <h1>Wheel&nbsp;of&nbsp;Doom</h1>
+  <p>fate is merciless &nbsp;·&nbsp; so are we</p>
+</header>
+
+<div class="layout">
+  <!-- ── Sidebar ── -->
+  <aside class="sidebar">
+    <div class="card">
+      <label class="card-label" for="taskInput">☠ What is the Doom?</label>
+      <input class="field" type="text" id="taskInput"
+             placeholder="e.g. Take out the trash" />
+    </div>
+
+    <div class="card">
+      <label class="card-label" for="namesInput">💀 Participants</label>
+      <textarea class="field" id="namesInput"
+                placeholder="One name per line:&#10;Alice&#10;Bob&#10;Charlie&#10;..."></textarea>
+      <div class="count-line">
+        <b id="nameCount">0</b> souls loaded
+      </div>
+      <div class="chip-list" id="chipList"></div>
+    </div>
+  </aside>
+
+  <!-- ── Wheel + Button ── -->
+  <main class="main">
+    <div class="wheel-wrap" id="wheelWrap">
+      <div class="pointer"></div>
+      <canvas id="wheel"></canvas>
+      <div class="hub"></div>
+    </div>
+    <button id="spinBtn" disabled>☠&nbsp; Spin to Your Doom &nbsp;☠</button>
+  </main>
+</div>
+
+<!-- Winner modal -->
+<div class="overlay" id="overlay">
+  <div class="modal">
+    <span class="modal-icon">☠</span>
+    <div class="modal-eyebrow">The Fates Have Spoken</div>
+    <div class="modal-name" id="mName"></div>
+    <div class="modal-task" id="mTask"></div>
+    <button class="modal-close" id="closeBtn">Accept Your Fate</button>
+  </div>
+</div>
+
+<script>
+// ─── Palette ────────────────────────────────────────────────────────────────
+const COLORS = [
+  '#e63946','#ff4500','#ff6b35','#c9184a',
+  '#9d0208','#6a040f','#7b2d8b','#560bad',
+  '#3a0ca3','#4361ee','#0077b6','#00b4d8',
+  '#2dc653','#e9c46a','#f4a261','#e76f51',
+];
+
+// ─── State ──────────────────────────────────────────────────────────────────
+let names      = [];
+let rotation   = 0;   // degrees
+let spinning   = false;
+let matrixId   = null;
+let audioCtx   = null;
+
+// ─── Elements ───────────────────────────────────────────────────────────────
+const taskInput  = document.getElementById('taskInput');
+const namesInput = document.getElementById('namesInput');
+const nameCount  = document.getElementById('nameCount');
+const chipList   = document.getElementById('chipList');
+const wheelEl    = document.getElementById('wheel');
+const wheelWrap  = document.getElementById('wheelWrap');
+const spinBtn    = document.getElementById('spinBtn');
+const overlay    = document.getElementById('overlay');
+const mName      = document.getElementById('mName');
+const mTask      = document.getElementById('mTask');
+const closeBtn   = document.getElementById('closeBtn');
+const redFlash   = document.getElementById('redFlash');
+const matrixEl   = document.getElementById('matrix');
+const wCtx       = wheelEl.getContext('2d');
+const mCtx       = matrixEl.getContext('2d');
+
+// ─── Sizing ─────────────────────────────────────────────────────────────────
+function wheelSize() {
+  if (window.innerWidth <= 780) {
+    return Math.min(window.innerWidth - 48, 420);
+  }
+  const avail = Math.min(window.innerWidth - 380, window.innerHeight - 260, 600);
+  return Math.max(avail, 300);
+}
+
+function resizeWheel() {
+  const s = wheelSize();
+  wheelEl.width  = s;
+  wheelEl.height = s;
+  drawWheel();
+}
+
+// ─── Names parsing ───────────────────────────────────────────────────────────
+function syncNames() {
+  names = namesInput.value.split('\n').map(s => s.trim()).filter(Boolean);
+  nameCount.textContent = names.length;
+
+  // Update chips
+  chipList.innerHTML = '';
+  names.slice(0, 20).forEach(n => {
+    const c = document.createElement('span');
+    c.className = 'chip';
+    c.textContent = n;
+    chipList.appendChild(c);
+  });
+  if (names.length > 20) {
+    const c = document.createElement('span');
+    c.className = 'chip';
+    c.textContent = `+${names.length - 20} more`;
+    chipList.appendChild(c);
+  }
+
+  spinBtn.disabled = names.length < 2 || spinning;
+  drawWheel();
+}
+
+namesInput.addEventListener('input', syncNames);
+
+// ─── Draw Wheel ──────────────────────────────────────────────────────────────
+function drawWheel() {
+  const W = wheelEl.width;
+  const cx = W / 2, cy = W / 2;
+  const R  = W / 2 - 4;
+
+  wCtx.clearRect(0, 0, W, W);
+
+  if (names.length === 0) {
+    wCtx.save();
+    wCtx.beginPath();
+    wCtx.arc(cx, cy, R, 0, Math.PI * 2);
+    wCtx.fillStyle = '#111120';
+    wCtx.fill();
+    wCtx.strokeStyle = '#252535';
+    wCtx.lineWidth = 3;
+    wCtx.stroke();
+    wCtx.fillStyle = '#3a3a55';
+    const fs = Math.max(12, W * 0.055);
+    wCtx.font = `${fs}px Segoe UI, sans-serif`;
+    wCtx.textAlign = 'center';
+    wCtx.textBaseline = 'middle';
+    wCtx.fillText('Add names to', cx, cy - fs * 0.8);
+    wCtx.fillText('begin your doom', cx, cy + fs * 0.8);
+    wCtx.restore();
+    return;
+  }
+
+  const n         = names.length;
+  const sliceDeg  = 360 / n;
+  const sliceRad  = (Math.PI * 2) / n;
+  const rotRad    = (rotation * Math.PI) / 180;
+
+  wCtx.save();
+  wCtx.translate(cx, cy);
+  wCtx.rotate(rotRad);
+
+  for (let i = 0; i < n; i++) {
+    const start  = i * sliceRad;
+    const end    = start + sliceRad;
+    const mid    = start + sliceRad / 2;
+    const color  = COLORS[i % COLORS.length];
+
+    // Slice fill
+    wCtx.beginPath();
+    wCtx.moveTo(0, 0);
+    wCtx.arc(0, 0, R, start, end);
+    wCtx.closePath();
+    wCtx.fillStyle = color;
+    wCtx.fill();
+
+    // Subtle inner gradient sheen
+    const grad = wCtx.createRadialGradient(0, 0, R * 0.15, 0, 0, R);
+    grad.addColorStop(0, 'rgba(255,255,255,0.18)');
+    grad.addColorStop(1, 'rgba(0,0,0,0.25)');
+    wCtx.beginPath();
+    wCtx.moveTo(0, 0);
+    wCtx.arc(0, 0, R, start, end);
+    wCtx.closePath();
+    wCtx.fillStyle = grad;
+    wCtx.fill();
+
+    // Divider line
+    wCtx.beginPath();
+    wCtx.moveTo(0, 0);
+    wCtx.lineTo(Math.cos(start) * R, Math.sin(start) * R);
+    wCtx.strokeStyle = 'rgba(0,0,0,0.45)';
+    wCtx.lineWidth = 2;
+    wCtx.stroke();
+
+    // Name text
+    wCtx.save();
+    wCtx.rotate(mid);
+    const maxLen = Math.max(8, Math.floor(R / 12));
+    let label = names[i].length > maxLen ? names[i].slice(0, maxLen - 1) + '…' : names[i];
+    const fs = Math.max(10, Math.min(17, R * 0.11));
+    wCtx.font = `bold ${fs}px Segoe UI, sans-serif`;
+    wCtx.textAlign = 'right';
+    wCtx.textBaseline = 'middle';
+    wCtx.shadowColor = 'rgba(0,0,0,0.9)';
+    wCtx.shadowBlur  = 5;
+    wCtx.fillStyle = '#fff';
+    wCtx.fillText(label, R - 12, 0);
+    wCtx.restore();
+  }
+
+  wCtx.restore();
+
+  // Outer ring
+  wCtx.beginPath();
+  wCtx.arc(cx, cy, R, 0, Math.PI * 2);
+  wCtx.strokeStyle = '#ff4500';
+  wCtx.lineWidth   = 5;
+  wCtx.stroke();
+
+  // Glow ring
+  wCtx.beginPath();
+  wCtx.arc(cx, cy, R + 3, 0, Math.PI * 2);
+  wCtx.strokeStyle = 'rgba(255,69,0,0.18)';
+  wCtx.lineWidth   = 10;
+  wCtx.stroke();
+}
+
+// ─── Spin ────────────────────────────────────────────────────────────────────
+spinBtn.addEventListener('click', doSpin);
+
+function doSpin() {
+  if (spinning || names.length < 2) return;
+  spinning = true;
+  spinBtn.disabled = true;
+  playWhoosh();
+
+  const n           = names.length;
+  const sliceDeg    = 360 / n;
+  const winner      = Math.floor(Math.random() * n);
+
+  // Pointer is at 270° (top). We need winner slice center at 270° after rotation.
+  //   sliceCenter_after_rotation = winner * sliceDeg + sliceDeg/2 + R  (mod 360) = 270
+  //   => R_target = 270 - winner * sliceDeg - sliceDeg/2
+  const sliceCenter = winner * sliceDeg + sliceDeg / 2;
+  const targetMod   = ((270 - sliceCenter) % 360 + 360) % 360;
+
+  // How far to spin from current position to targetMod, going forward
+  const curMod      = ((rotation % 360) + 360) % 360;
+  let   delta       = targetMod - curMod;
+  if (delta < 20) delta += 360;   // at least a partial rotation
+
+  const extraSpins  = (5 + Math.floor(Math.random() * 6)) * 360;
+  const totalDelta  = extraSpins + delta;
+  const endRotation = rotation + totalDelta;
+  const duration    = 4000 + Math.random() * 2000;  // 4–6 s
+  const startRot    = rotation;
+  const t0          = performance.now();
+
+  // Tick variables for click sound simulation (visual tick indicator)
+  let lastSlot = -1;
+
+  function tick(now) {
+    const elapsed = now - t0;
+    const p       = Math.min(elapsed / duration, 1);
+    // Ease-out quint
+    const eased   = 1 - Math.pow(1 - p, 5);
+    rotation      = startRot + totalDelta * eased;
+
+    // Visual + audio tick when a new slice passes the pointer
+    const curSlot = Math.floor(((((rotation % 360) + 360) % 360 - 270) / 360 * n + n) % n);
+    if (curSlot !== lastSlot) {
+      lastSlot = curSlot;
+      flashHub();
+      playTick(Math.pow(1 - p, 2));  // fast = high pitch, slow = low pitch
+    }
+
+    drawWheel();
+
+    if (p < 1) {
+      requestAnimationFrame(tick);
+    } else {
+      rotation = endRotation;
+      drawWheel();
+      spinning = false;
+      setTimeout(() => showWinner(names[winner]), 350);
+    }
+  }
+
+  requestAnimationFrame(tick);
+}
+
+// Quick hub flash on tick
+function flashHub() {
+  const hub = document.querySelector('.hub');
+  hub.style.boxShadow = '0 0 28px rgba(255,140,0,1)';
+  setTimeout(() => { hub.style.boxShadow = '0 0 14px rgba(255,140,0,0.7)'; }, 80);
+}
+
+// ─── Winner modal ─────────────────────────────────────────────────────────────
+function showWinner(name) {
+  mName.textContent = name;
+  const task = taskInput.value.trim() || 'an unspecified doom';
+  mTask.innerHTML   = `Has been sentenced to:<br><strong>${task}</strong>`;
+  overlay.classList.add('show');
+  playDoomStinger();
+
+  const effect = Math.floor(Math.random() * 3);
+  if      (effect === 0) doConfetti();
+  else if (effect === 1) doShake();
+  else                   doMatrix();
+}
+
+closeBtn.addEventListener('click', () => {
+  overlay.classList.remove('show');
+  stopMatrix();
+  spinBtn.disabled = names.length < 2;
+});
+
+// ─── Fanfare 1 – Confetti ─────────────────────────────────────────────────────
+function doConfetti() {
+  const launch = (ratio, opts) => confetti({
+    origin: { y: 0.55 },
+    colors: ['#ff4500','#ff8c00','#c0000a','#ffcc00','#ffffff'],
+    ...opts,
+    particleCount: Math.floor(220 * ratio),
+  });
+  launch(0.25, { spread: 26, startVelocity: 55 });
+  launch(0.20, { spread: 60 });
+  launch(0.35, { spread: 100, decay: 0.91, scalar: 0.8 });
+  launch(0.10, { spread: 120, startVelocity: 25, decay: 0.92, scalar: 1.2 });
+  launch(0.10, { spread: 120, startVelocity: 45 });
+}
+
+// ─── Fanfare 2 – Screen shake + red flash ────────────────────────────────────
+function doShake() {
+  document.body.classList.remove('shaking');
+  redFlash.classList.remove('flashing');
+  void document.body.offsetHeight;  // reflow
+  document.body.classList.add('shaking');
+  redFlash.classList.add('flashing');
+  setTimeout(() => {
+    document.body.classList.remove('shaking');
+    redFlash.classList.remove('flashing');
+  }, 1100);
+}
+
+// ─── Fanfare 3 – Matrix rain ─────────────────────────────────────────────────
+let matrixDrops = [];
+
+function doMatrix() {
+  matrixEl.width  = window.innerWidth;
+  matrixEl.height = window.innerHeight;
+  matrixEl.classList.add('running');
+
+  const cols = Math.floor(matrixEl.width / 16);
+  matrixDrops = new Array(cols).fill(1);
+
+  function frame() {
+    mCtx.fillStyle = 'rgba(0,0,0,0.05)';
+    mCtx.fillRect(0, 0, matrixEl.width, matrixEl.height);
+    mCtx.fillStyle = '#00ff41';
+    mCtx.font = '14px monospace';
+    matrixDrops.forEach((y, i) => {
+      const ch = String.fromCharCode(33 + Math.floor(Math.random() * 94));
+      mCtx.fillText(ch, i * 16, y * 16);
+      if (y * 16 > matrixEl.height && Math.random() > 0.975) matrixDrops[i] = 0;
+      matrixDrops[i]++;
+    });
+    matrixId = requestAnimationFrame(frame);
+  }
+  matrixId = requestAnimationFrame(frame);
+
+  // Auto-fade after 7 s
+  setTimeout(stopMatrix, 7000);
+}
+
+function stopMatrix() {
+  if (matrixId) { cancelAnimationFrame(matrixId); matrixId = null; }
+  matrixEl.classList.remove('running');
+  mCtx.clearRect(0, 0, matrixEl.width, matrixEl.height);
+}
+
+// ─── Audio ──────────────────────────────────────────────────────────────────
+function audio() {
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+  return audioCtx;
+}
+
+// Short filtered-noise click; speed [0–1] shifts pitch up when fast
+function playTick(speed) {
+  try {
+    const ctx = audio();
+    const now = ctx.currentTime;
+    const len = Math.ceil(ctx.sampleRate * 0.032);
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const d   = buf.getChannelData(0);
+    for (let i = 0; i < len; i++)
+      d[i] = (Math.random() * 2 - 1) * Math.exp(-i / (len * 0.28));
+
+    const src  = ctx.createBufferSource();
+    src.buffer = buf;
+
+    const bpf         = ctx.createBiquadFilter();
+    bpf.type          = 'bandpass';
+    bpf.frequency.value = 900 + speed * 900;  // 900–1800 Hz
+    bpf.Q.value       = 1.4;
+
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.38 + speed * 0.18, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.032);
+
+    src.connect(bpf); bpf.connect(gain); gain.connect(ctx.destination);
+    src.start(now);
+  } catch (_) {}
+}
+
+// Rising sawtooth sweep + low thump at spin start
+function playWhoosh() {
+  try {
+    const ctx = audio();
+    const now = ctx.currentTime;
+
+    const sweep = ctx.createOscillator();
+    const sGain = ctx.createGain();
+    sweep.connect(sGain); sGain.connect(ctx.destination);
+    sweep.type = 'sawtooth';
+    sweep.frequency.setValueAtTime(55, now);
+    sweep.frequency.exponentialRampToValueAtTime(680, now + 0.42);
+    sGain.gain.setValueAtTime(0.2, now);
+    sGain.gain.exponentialRampToValueAtTime(0.001, now + 0.5);
+    sweep.start(now); sweep.stop(now + 0.5);
+
+    const thump = ctx.createOscillator();
+    const tGain = ctx.createGain();
+    thump.connect(tGain); tGain.connect(ctx.destination);
+    thump.type = 'sine';
+    thump.frequency.setValueAtTime(130, now);
+    thump.frequency.exponentialRampToValueAtTime(38, now + 0.28);
+    tGain.gain.setValueAtTime(0.55, now);
+    tGain.gain.exponentialRampToValueAtTime(0.001, now + 0.32);
+    thump.start(now); thump.stop(now + 0.32);
+  } catch (_) {}
+}
+
+// Internal: play one hit of a chord at time t
+function _hit(ctx, t, freqs, vol, decay) {
+  freqs.forEach(freq => {
+    const osc  = ctx.createOscillator();
+    const lpf  = ctx.createBiquadFilter();
+    const gain = ctx.createGain();
+    osc.connect(lpf); lpf.connect(gain); gain.connect(ctx.destination);
+
+    osc.type            = freq < 100 ? 'sine' : 'sawtooth';
+    osc.frequency.value = freq;
+    lpf.type            = 'lowpass';
+    lpf.frequency.setValueAtTime(freq * 5, t);
+    lpf.frequency.exponentialRampToValueAtTime(freq * 1.4, t + decay * 0.6);
+
+    const v = vol / Math.sqrt(freqs.length);
+    gain.gain.setValueAtTime(0, t);
+    gain.gain.linearRampToValueAtTime(v, t + 0.022);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + decay + 0.022);
+    osc.start(t); osc.stop(t + decay + 0.1);
+  });
+}
+
+// "DUN … DUN … DUUUUN" with a sub-bass tail
+function playDoomStinger() {
+  try {
+    const ctx = audio();
+    const now = ctx.currentTime;
+
+    _hit(ctx, now,        [82.4],                      0.55, 0.20);
+    _hit(ctx, now + 0.40, [82.4, 110.0],               0.55, 0.24);
+    _hit(ctx, now + 0.80, [41.2, 82.4, 123.5, 164.8], 0.72, 3.0);
+
+    // Sub-bass rumble under the final chord
+    const sub   = ctx.createOscillator();
+    const sGain = ctx.createGain();
+    sub.connect(sGain); sGain.connect(ctx.destination);
+    sub.type = 'sine';
+    sub.frequency.setValueAtTime(40, now + 0.80);
+    sub.frequency.exponentialRampToValueAtTime(22, now + 3.8);
+    sGain.gain.setValueAtTime(0, now + 0.80);
+    sGain.gain.linearRampToValueAtTime(0.62, now + 0.86);
+    sGain.gain.exponentialRampToValueAtTime(0.001, now + 4.0);
+    sub.start(now + 0.80); sub.stop(now + 4.0);
+  } catch (_) {}
+}
+
+// ─── Boot ────────────────────────────────────────────────────────────────────
+window.addEventListener('resize', resizeWheel);
+resizeWheel();
+</script>
+</body>
+</html>
